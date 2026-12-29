@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Siz uchun gullar</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#10030a; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; cursor:pointer;
+    background:radial-gradient(circle at 50% 40%, #3a0a22 0%, #16040e 50%, #050104 100%); }
+  #cap { position:fixed; left:0; right:0; bottom:calc(6vh + env(safe-area-inset-bottom, 0px));
+    text-align:center; color:#ffe9ef; font-family:Georgia, "Times New Roman", serif;
+    pointer-events:none; text-shadow:0 0 18px #ff4d88; }
+  #phrase { font-size:clamp(17px, 4.6vw, 26px); font-style:italic; padding:0 16px; }
+  #lang { font-size:14px; opacity:.7; margin-top:4px; }
+  #who { font:700 clamp(30px, 9vw, 52px) Georgia, serif; margin-bottom:8px; overflow-wrap:anywhere; padding:0 16px; }
+  #rot { transition:opacity .5s; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; padding:24px; box-sizing:border-box; text-align:center; color:#ffe9ef; font-family:Georgia, serif;
+    background:radial-gradient(circle at 50% 40%, #3a0a22 0%, #16040e 50%, #050104 100%); }
+  .screen[hidden] { display:none; }
+  .screen input, .screen button { font:18px Georgia, serif; width:min(320px, 100%); padding:14px; box-sizing:border-box;
+    border-radius:12px; border:1px solid #ff8fab; }
+  .screen input { background:#fff; color:#10030a; text-align:center; }
+  .screen button { background:#ff2458; color:#fff; cursor:pointer; }
+  .screen small { opacity:.75; max-width:320px; }
+  #gate button { border-radius:50%; width:200px; height:200px; font-size:22px; }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Zarrachalardan yasalgan atirgullar guldastasi"></canvas>
+<div id="cap"><div id="who"></div><div id="rot"><div id="phrase"></div><div id="lang"></div></div></div>
+
+<div id="form" class="screen">
+  <h1>Ismni kiriting</h1>
+  <input id="name" maxlength="30" placeholder="Masalan: Madina" autocomplete="off" aria-label="Ism">
+  <button id="make">Link yaratish</button>
+  <div id="result" class="screen" hidden>
+    <h2>Link tayyor</h2>
+    <input id="link" readonly aria-label="Link">
+    <button id="copy">Nusxalash</button>
+    <button id="open">Ochib ko‘rish</button>
+  </div>
+  
+</div>
+
+<div id="gate" class="screen" hidden>
+  <button id="go">Gullarni ochish uchun bosing</button>
+  <small>Bosganingizda ism va IP manzilingiz sayt egasiga yuboriladi.</small>
+</div>
+<audio id="music" src="music.mp3" loop preload="auto"></audio>
+
+<script>
+// Shu ikki qatorni to'ldiring
+const BOT_TOKEN = "BOT_TOKENINGIZ";
+const CHAT_ID = "CHAT_ID_RAQAMINGIZ";
+
+const WORDS = [
+  ["Siz uchun", ""], ["Bu gullar hech qachon so‘lmaydi", ""],
+  ["Har bir yaprog‘i — siz uchun", ""], ["Doim tabassum qiling", ""]
+];
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W, H, R, zoom = 1, target = 1;
+const rand = (a, b) => a + Math.random() * (b - a);
+const small = Math.min(innerWidth, innerHeight) < 600;
+const Q = small ? .65 : 1;          // zarrachalar soni (telefonda kamroq)
+const items = [];
+const dot = (x, y, z, c, s, d) => items.push({ x, y, z, c, s, d });
+const pick = a => a[Math.random() * a.length | 0];
+const PINK = ["#8f0040", "#c4005a", "#ec1872", "#ff4a96", "#ff86bb", "#ffc2dc"];
+
+// Bitta atirgul: ichma-ich yaproq halqalari
+function rose(cx, cy, cz, r, delay) {
+  const ct = .72, st = .69;
+  for (let k = 0; k < 6; k++) {
+    const n = 3 + Math.floor(k * .6), ring = r * (.16 + .84 * k / 5);
+    for (let p = 0; p < n; p++) {
+      const mid = p / n * 6.283 + k * 1.1;
+      const total = Math.round((55 + k * 45) * Q * r / .3);
+      for (let i = 0; i < total; i++) {
+        const u = rand(-1, 1), edge = Math.random() < .25;
+        const v = edge ? rand(.93, 1) : Math.sqrt(Math.random());
+        const a = mid + u * 3.6 / n * (.35 + .65 * v);
+        const rr = ring * (.5 + .5 * v * (1 - .22 * u * u));
+        const h = r * (.62 - .11 * k) * Math.pow(v, 1.6);
+        const x = rr * Math.cos(a), b = rr * Math.sin(a);
+        const shade = edge ? (k < 2 ? 3 : 4 + (Math.random() < .3)) : Math.min(3, Math.floor(v * 3 + Math.random()));
+        dot(cx + x, cy + b * ct - h * st, cz + b * st + h * ct, PINK[shade], edge ? 1.15 : 1, delay);
+      }
+    }
+  }
+}
+
+rose(0, -.5, .25, .4, 0);
+[[-.48,-.55,0],[.48,-.53,0],[-.26,-.87,-.2],[.27,-.86,-.2],[-.42,-.2,.1],[.43,-.19,.1],[0,-.14,.3]]
+  .forEach(([x, y, z], i) => rose(x, y, z, .25, 2.6 + i * .45));
+
+// Barglar
+for (let n = 0; n < 46; n++) {
+  const a = rand(0, 6.283), d = rand(.6, 1.05);
+  const cx = Math.cos(a) * .72 * d, cy = -.46 + Math.sin(a) * .56 * d, turn = rand(0, 6.283);
+  for (let i = 0; i < 90 * Q; i++) {
+    const t = rand(-1, 1), w = rand(-1, 1) * (1 - t * t) * .045;
+    const x = t * .11 * Math.cos(turn) - w * Math.sin(turn), y = t * .11 * Math.sin(turn) + w * Math.cos(turn);
+    dot(cx + x, cy + y, rand(-.3, -.15), pick(["#0f4a33", "#1b6b49", "#2f8a63"]), 1, 1.2);
+  }
+}
+
+// Poyalar (o'ram)
+for (let n = 0; n < 34; n++) {
+  const x0 = rand(-.6, .6), y0 = rand(-.55, -.15), x1 = rand(-.09, .09), x2 = rand(-.24, .24);
+  for (let i = 0; i < 100 * Q; i++) {
+    const t = Math.random();
+    const top = t < .65, k = top ? t / .65 : (t - .65) / .35;
+    const x = top ? x0 + (x1 - x0) * k : x1 + (x2 - x1) * k;
+    const y = top ? y0 + (.55 - y0) * k : .55 + .62 * k;
+    dot(x, y, rand(-.05, .05), pick(["#6f6470", "#a89ca8", "#d9cfd9"]), .9, 1);
+  }
+}
+
+// Lenta: ikki halqa, ikki uch va tugun
+for (let i = 0; i < 1400 * Q; i++) {
+  const t = rand(0, 3.1416), side = Math.random() < .5 ? -1 : 1, j = () => rand(-.016, .016);
+  const loop = Math.sin(t);
+  dot(side * loop * .36 + j(), .55 - Math.sin(2 * t) * .11 + j(), .3, pick(["#ffffff", "#e9dfe9"]), 1, 1.8);
+  const k = Math.random();
+  dot(side * k * .22 + j(), .57 + k * .34 + j() * 2, .28, "#d8ccd8", 1, 1.8);
+  if (i % 5 === 0) dot(rand(-.05, .05), .55 + rand(-.04, .04), .32, "#ffffff", 1.2, 1.8);
+}
+items.sort((a, b) => a.z - b.z);
+
+// Uchib tushayotgan yaproqlar
+const petals = Array.from({ length: small ? 45 : 80 }, () => ({
+  x: Math.random(), y: Math.random(), v: rand(.02, .06), s: rand(3, 8), a: rand(0, 6.283)
+}));
+
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  R = Math.min(W * .48, H * .27);
+}
+addEventListener("resize", resize);
+resize();
+
+let start;
+function draw(now) {
+  if (start === undefined) { start = now; if (!calm) zoom = 3; }
+  const t = (now - start) / 1000;
+  zoom += (target - zoom) * (t < 5 ? .018 : .045);
+  const turn = calm ? 0 : Math.sin(t * .45) * .35;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  const focus = -.5 * Math.min(Math.max(zoom - 1, 0), 1);
+  const cx = W / 2, cy = H * .43, unit = Math.max(R * .0085, 1.1);
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.fillStyle = "#c4145f";
+  for (const p of petals) {
+    const y = ((p.y + t * p.v) % 1) * H, x = p.x * W + Math.sin(t + p.a) * 20;
+    ctx.globalAlpha = .6;
+    ctx.beginPath();
+    ctx.ellipse(x, y, p.s, p.s * .55, p.a + t, 0, 6.283);
+    ctx.fill();
+  }
+
+  let last = "";
+  ctx.globalAlpha = 1;
+  for (const p of items) {
+    let k = calm ? 1 : Math.min(Math.max((t - p.d) / 1.8, 0), 1);
+    if (!k) continue;
+    k = 1 - Math.pow(1 - k, 3);
+    const x = p.x * cos + p.z * sin, z = p.z * cos - p.x * sin;
+    const persp = 1 / (1 - z * .2);
+    const sx = cx + x * persp * R * zoom;
+    const sy = cy + (p.y - focus + (1 - k) * .12) * persp * R * zoom;
+    if (sx < -5 || sx > W + 5 || sy < -5 || sy > H + 5) continue;
+    const size = unit * p.s * persp * Math.sqrt(zoom) * k;
+    if (p.c !== last) ctx.fillStyle = last = p.c;
+    ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
+  }
+  requestAnimationFrame(draw);
+}
+
+// Boshqaruv: bosish, g'ildirak, ikki barmoq
+const clamp = v => Math.min(Math.max(v, 1), 5);
+const toggle = () => target = target > 1.3 ? 1 : 4;
+const fingers = new Map();
+let moved = false, lastDist = 0;
+
+cv.addEventListener("pointerdown", e => {
+  if (!fingers.size) moved = false; else moved = true;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  cv.setPointerCapture(e.pointerId);
+  lastDist = 0;
+});
+cv.addEventListener("pointermove", e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  if (Math.hypot(e.clientX - old[0], e.clientY - old[1]) > 8) moved = true;
+  if (fingers.size === 2) {
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    const [a, b] = [...fingers.values()];
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (lastDist) target = clamp(target * dist / lastDist);
+    lastDist = dist;
+  }
+});
+cv.addEventListener("pointerup", e => {
+  fingers.delete(e.pointerId);
+  if (!moved && !fingers.size) toggle();
+});
+cv.addEventListener("pointercancel", e => fingers.delete(e.pointerId));
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  target = clamp(target * Math.exp(-e.deltaY * .0015));
+}, { passive:false });
+cv.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+});
+
+// Pastdagi almashib turuvchi yozuv
+const cap = document.getElementById("rot");
+let i = 0;
+function caption() {
+  const [text, lang] = WORDS[i++ % WORDS.length];
+  document.getElementById("phrase").textContent = text;
+  document.getElementById("lang").textContent = lang;
+  cap.style.opacity = 1;
+  setTimeout(() => cap.style.opacity = 0, 2300);
+}
+// ---------- Oynalar, link va Telegram ----------
+const $ = id => document.getElementById(id);
+
+// Brauzerda saqlash (ishlamasa, jim o'tib ketadi)
+function load(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function save(key, value) { try { localStorage.setItem(key, value); } catch {} }
+
+const code = () => Math.random().toString(36).slice(2, 7).toUpperCase();
+let device = load("device");
+if (!device) { device = code(); save("device", device); }
+
+async function notify(title, id, name, extra) {
+  let ip = "aniqlanmadi";
+  try {
+    const res = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(4000) });
+    ip = (await res.json()).ip;
+  } catch {}
+  const text = [
+    title,
+    "Vaqt: " + new Date().toLocaleString("ru-RU", { timeZone: "Asia/Tashkent" }),
+    "Link: #" + id,
+    "Ism: " + name,
+    "IP: " + ip,
+    "Qurilma: " + device,
+    extra
+  ].filter(Boolean).join("\n");
+  fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    body: new URLSearchParams({ chat_id: CHAT_ID, text }),
+    keepalive: true
+  }).catch(() => {});
+}
+
+const params = new URLSearchParams(location.search);
+const linkName = (params.get("ism") || "").slice(0, 30);
+const linkId = (params.get("id") || "").slice(0, 10);
+
+if (linkName && linkId) {        // link orqali kirildi: 2-oyna
+  $("form").hidden = true;
+  $("gate").hidden = false;
+}
+
+$("make").onclick = () => {
+  const name = $("name").value.trim();
+  if (!name) return $("name").focus();
+  const id = code();
+  const url = new URL(location.href);
+  url.search = new URLSearchParams({ ism: name, id });
+  url.hash = "";
+  $("link").value = url.href;
+  $("result").hidden = false;
+  notify("Yangi gul linki yaratildi", id, name);
+};
+$("name").addEventListener("keydown", e => { if (e.key === "Enter") $("make").click(); });
+
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("link").value); $("copy").textContent = "Nusxalandi"; }
+  catch { $("link").select(); }
+};
+$("open").onclick = () => location.href = $("link").value;
+
+$("go").onclick = () => {
+  $("music").play().catch(() => {});   // musiqa faqat bosilgandan keyin boshlanadi
+  $("gate").hidden = true;
+  $("who").textContent = linkName;
+  requestAnimationFrame(draw);
+  caption();
+  setInterval(caption, 2900);
+
+  const visits = Number(load("visits_" + linkId) || 0) + 1;
+  save("visits_" + linkId, visits);
+  notify("Gul linki ochildi", linkId, linkName, `Bu qurilmadan ${visits}-marta`);
+};
+</script>
+</body>
+</html>
